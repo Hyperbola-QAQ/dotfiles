@@ -24,6 +24,9 @@ hl.define_submap("remote_desktop_block", function()
         hl.bind("SUPER + " .. key, hl.dsp.focus({ workspace = tostring(workspace) }))
         hl.bind("SUPER + SHIFT + " .. key, o.workspaces.move_window(workspace))
     end
+    -- Win + 滚轮按 Omarchy 默认方向切换工作区
+    hl.bind("SUPER + mouse_down", hl.dsp.focus({ workspace = "m+1" }))
+    hl.bind("SUPER + mouse_up", hl.dsp.focus({ workspace = "m-1" }))
     -- 允许切换全屏
     hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen" })
 )
