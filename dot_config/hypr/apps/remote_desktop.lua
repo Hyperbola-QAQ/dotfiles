@@ -18,10 +18,11 @@ local blocked = false
 
 -- 定义 submap（确保非空，至少包含一个占位绑定）
 hl.define_submap("remote_desktop_block", function()
-    -- 允许切换工作区 (WIN + 数字键 1-9)
+    -- Win + 数字切换工作区，Win + Shift + 数字移动窗口并跟随（0 对应 10）
     for workspace = 1, 10 do
         local key = "code:" .. tostring(workspace + 9)
         hl.bind("SUPER + " .. key, hl.dsp.focus({ workspace = tostring(workspace) }))
+        hl.bind("SUPER + SHIFT + " .. key, o.workspaces.move_window(workspace))
     end
     -- 允许切换全屏
     hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen" })
