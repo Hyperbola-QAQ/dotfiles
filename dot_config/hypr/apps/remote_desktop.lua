@@ -1,11 +1,12 @@
 -- ============================================
--- 远程桌面：xfreerdp rustdesk
+-- 远程桌面：xfreerdp rustdesk Moonlight
 -- ============================================
 
 -- 远程桌面窗口类列表（方便后续添加）
 local REMOTE_DESKTOP_CLASSES = {
     "xfreerdp",
     "rustdesk",
+    "com.moonlight_stream.Moonlight",
     -- 后续可以继续添加，例如：
     -- "remmina",
     -- "vncviewer",
