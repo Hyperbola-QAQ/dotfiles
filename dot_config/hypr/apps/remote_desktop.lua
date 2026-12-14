@@ -27,8 +27,27 @@ hl.define_submap("remote_desktop_block", function()
     hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen" })
 )
     
+    -- SUPER + TAB 交回 Hyprland：开工作区总览（hyprexpo）。
+    -- 原来这里没绑，submap 会把 SUPER+TAB 静默吞掉，表现就像「被 RDP 抢走」。
+    -- hyprexpo 关闭时会把进总览前的 submap 恢复回来（OverviewInteraction.cpp 的
+    -- g_previousSubmap），所以开完总览仍在屏蔽模式里，不会把屏蔽状态弄丢。
+    --
+    -- 坑：这里必须写 "SUPER + code:23"，不能写 "SUPER + TAB"。
+    -- 用名字 TAB 时 hl.bind() 会返回 Keybind 对象却不会真正进 submap 的绑定表
+    -- （hyprctl binds 里看不到，按键也没反应），换成键码 23（evdev 15 + 8）才生效。
+    -- 插件是否加载在按键触发时才判断，不依赖 apps/ 下文件的加载顺序。
+    hl.bind("SUPER + code:23", function()
+        if hl.plugin.hyprexpo then
+            -- 注意：expo() 是立即执行、返回 nil，不能再套 hl.dispatch()，
+            -- 否则总览会打开但每次都弹「Runtime error: hl.dispatch: expected a dispatcher」。
+            hl.plugin.hyprexpo.expo("toggle")
+        else
+            -- 插件没加载时退回 Omarchy 默认的「下一个工作区」
+            hl.dispatch(hl.dsp.focus({ workspace = "m+1" }))
+        end
+    end)
+
     -- 可选：允许其他必要的系统快捷键
-    -- hl.bind("SUPER + TAB", function() hl.dispatch(hl.dsp.application_switcher) end)
     -- hl.bind("SUPER + SPACE", function() hl.dispatch(hl.dsp.spotlight) end)
     
     -- 注意：所有未在这里定义的快捷键都会被拦截并丢弃
