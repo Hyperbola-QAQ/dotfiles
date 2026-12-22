@@ -1,1 +1,11 @@
-for f in "$HOME"/.config/shell/fns/*; do source "$f"; done
+for f in "$HOME"/.config/shell/fns/*; do
+  [[ -f "$f" ]] || continue
+  if [[ -n ${_shell_base:-} ]]; then
+    case "${f##*/}" in
+      compression|drives|ssh-port-forwarding|tmux|worktrees)
+        [[ -f "$_shell_base/fns/${f##*/}" ]] && continue ;;
+    esac
+  fi
+  source "$f"
+done
+unset f

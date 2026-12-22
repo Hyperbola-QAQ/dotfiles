@@ -3,16 +3,15 @@ _shell_name="${ZSH_VERSION:+zsh}"
 _shell_name="${_shell_name:-bash}"
 
 # 只在交互式 shell 中执行（避免在脚本或非交互环境中出错）
-if [[ $- == *i* ]]; then
+if [[ $- == *i* && -z ${_shell_base:-} ]]; then
 
   # --- mise ---
   if command -v mise &>/dev/null; then
-    if mise activate "$_shell_name" >/tmp/mise_init 2>/dev/null; then
-      eval "$(cat /tmp/mise_init)"
+    if _shell_init_code="$(mise activate "$_shell_name" 2>/dev/null)"; then
+      eval "$_shell_init_code"
     else
       echo "mise: initialization failed" >&2
     fi
-    rm -f /tmp/mise_init
   fi
 
   # --- starship ---
@@ -23,12 +22,11 @@ if [[ $- == *i* ]]; then
       # 先保存 starship 可能设置的前置命令（稍后重新组合）
       _old_prompt_cmd="$PROMPT_COMMAND"
     fi
-    if starship init "$_shell_name" >/tmp/starship_init 2>/dev/null; then
-      eval "$(cat /tmp/starship_init)"
+    if _shell_init_code="$(starship init "$_shell_name" 2>/dev/null)"; then
+      eval "$_shell_init_code"
     else
       echo "starship: initialization failed" >&2
     fi
-    rm -f /tmp/starship_init
 
     # 确保 sanitize 在 starship 渲染提示符前执行
     if [[ "$_shell_name" == "bash" ]]; then
@@ -38,32 +36,28 @@ if [[ $- == *i* ]]; then
 
   # --- zoxide ---
   if command -v zoxide &>/dev/null; then
-    if zoxide init "$_shell_name" >/tmp/zoxide_init 2>/dev/null; then
-      eval "$(cat /tmp/zoxide_init)"
+    if _shell_init_code="$(zoxide init "$_shell_name" 2>/dev/null)"; then
+      eval "$_shell_init_code"
     else
       echo "zoxide: initialization failed" >&2
     fi
-    rm -f /tmp/zoxide_init
   fi
 
   # --- try (自定义工具) ---
   if command -v try &>/dev/null; then
-    if try init ~/Work/tries >/tmp/try_init 2>/dev/null; then
-      eval "$(cat /tmp/try_init)"
+    if _shell_init_code="$(try init ~/Work/tries 2>/dev/null)"; then
+      eval "$_shell_init_code"
     else
       echo "try: initialization failed" >&2
     fi
-    rm -f /tmp/try_init
   fi
 
   # --- fzf ---
   if command -v fzf &>/dev/null; then
     # 优先使用 fzf 自带的初始化命令（fzf >= 0.48）
-    if fzf --"$_shell_name" >/tmp/fzf_init 2>/dev/null; then
-      eval "$(cat /tmp/fzf_init)"
-      rm -f /tmp/fzf_init
+    if _shell_init_code="$(fzf --"$_shell_name" 2>/dev/null)"; then
+      eval "$_shell_init_code"
     else
-      rm -f /tmp/fzf_init
       # 回退到手动查找常见路径
       if [[ "$_shell_name" == "bash" ]]; then
         _fzf_dirs=(
@@ -98,22 +92,26 @@ if [[ $- == *i* ]]; then
     fi
   fi
 
-  unset _shell_name _old_prompt_cmd
+  unset _shell_init_code _shell_name _old_prompt_cmd
 
 fi
 
 
 
+if [[ -n ${_shell_base:-} ]] && (( $+commands[fzf] && ! $+functions[fzf-completion] )); then
+  eval "$(fzf --zsh)"
+fi
+
 # >>> conda initialize >>>
 # !! Contents within this block are managed by 'conda init' !!
-__conda_setup="$('/home/hyperbola/.conda/bin/conda' 'shell.zsh' 'hook' 2> /dev/null)"
+__conda_setup="$("$HOME/.conda/bin/conda" 'shell.zsh' 'hook' 2> /dev/null)"
 if [ $? -eq 0 ]; then
     eval "$__conda_setup"
 else
-    if [ -f "/home/hyperbola/.conda/etc/profile.d/conda.sh" ]; then
-        . "/home/hyperbola/.conda/etc/profile.d/conda.sh"
+    if [ -f "$HOME/.conda/etc/profile.d/conda.sh" ]; then
+        . "$HOME/.conda/etc/profile.d/conda.sh"
     else
-        export PATH="/home/hyperbola/.conda/bin:$PATH"
+        export PATH="$HOME/.conda/bin:$PATH"
     fi
 fi
 unset __conda_setup
@@ -122,8 +120,8 @@ unset __conda_setup
 
 # >>> mamba initialize >>>
 # !! Contents within this block are managed by 'mamba shell init' !!
-export MAMBA_EXE='/home/hyperbola/.conda/bin/mamba';
-export MAMBA_ROOT_PREFIX='/home/hyperbola/.conda';
+export MAMBA_EXE="$HOME/.conda/bin/mamba";
+export MAMBA_ROOT_PREFIX="$HOME/.conda";
 __mamba_setup="$("$MAMBA_EXE" shell hook --shell zsh --root-prefix "$MAMBA_ROOT_PREFIX" 2> /dev/null)"
 if [ $? -eq 0 ]; then
     eval "$__mamba_setup"

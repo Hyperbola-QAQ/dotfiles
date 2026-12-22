@@ -8,16 +8,44 @@ export ZSH_DISABLE_COMPFIX="true"
 export ZSH="$HOME/.oh-my-zsh"
 # ZSH_THEME="powerlevel10k/powerlevel10k"
 
-plugins=(fast-syntax-highlighting extract zsh-autosuggestions)
+# Keep OMZ helpers and personal plugins. Load highlighting after all widgets.
+plugins=(extract zsh-autosuggestions)
+[[ -r "$ZSH/oh-my-zsh.sh" ]] && source "$ZSH/oh-my-zsh.sh"
 
-source $ZSH/oh-my-zsh.sh
-
-# Load zsh options, keybindings, and completion
-[[ -f $HOME/.config/shell/zoptions ]] && source $HOME/.config/shell/zoptions
-# Load shared shell configuration (aliases, functions, environment, tool init)
-[[ -f $HOME/.config/shell/all ]] && source $HOME/.config/shell/all
-
-# ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE="fg=12"
+typeset -U path
+_shell_base=/usr/share/omarchy-zsh/shell
+_shell_user=$HOME/.config/shell
+_shell_fast=${ZSH_CUSTOM:-$ZSH/custom}/plugins/fast-syntax-highlighting/fast-syntax-highlighting.plugin.zsh
+if [[ -r $_shell_base/zoptions && -r $_shell_base/all ]]; then
+  # Read the installed version on each launch. OMZ already ran compinit.
+  _shell_options=$(<"$_shell_base/zoptions")
+  if (( $+functions[compdef] )); then
+    _shell_options=${_shell_options//$'\ncompinit -i\n'/$'\n'}
+  fi
+  if [[ -r $_shell_fast ]]; then
+    _shell_highlight='source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh'
+    _shell_options=${_shell_options//$_shell_highlight/:}
+    unset _shell_highlight
+  fi
+  eval "$_shell_options"
+  unset _shell_options
+  # fzf's own bindings redefine fzf-file-widget. Keep both shortcuts.
+  if (( $+functions[fzf-file-widget] )); then
+    functions[personal-omarchy-files]=$functions[fzf-file-widget]
+    zle -N personal-omarchy-files
+    bindkey '^[^F' personal-omarchy-files
+  fi
+  source "$_shell_base/all"
+  (( $+functions[_omarchy-bind-tab-completion] )) && _omarchy-bind-tab-completion
+else
+  _shell_base=''
+  [[ -r $_shell_user/zoptions ]] && source "$_shell_user/zoptions"
+fi
+source "$_shell_user/all"
+if [[ -r $_shell_fast ]] && (( ! $+functions[_zsh_highlight] )); then
+  source "$_shell_fast"
+fi
+unset _shell_user _shell_base _shell_fast
 
 {{- if eq .chezmoi.osRelease.id "none" }}
 quark() {

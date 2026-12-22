@@ -1,12 +1,10 @@
+if [[ -z ${_shell_base:-} ]]; then
 export EDITOR="nvim"
 export PATH="$PATH:$HOME/.local/bin"
 export SUDO_EDITOR="$EDITOR"
 export BAT_THEME=ansi
 export MANROFFOPT="-c"
-
-
-
-# 
+fi
 export UV_INDEX_URL="https://pypi.tuna.tsinghua.edu.cn/simple"
 export UV_NO_MANAGED_PYTHON=1
 export UV_PYTHON_INSTALL_MIRROR="https://ghfast.top/https://github.com/astral-sh/python-build-standalone/releases/download"
