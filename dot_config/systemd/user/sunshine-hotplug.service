@@ -1,0 +1,14 @@
+[Unit]
+Description=Refresh Sunshine display mapping after Hyprland monitor changes
+ConditionHost=hyqaq-pc
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/sunshine-hotplug
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

@@ -45,3 +45,10 @@
 .config/alacritty
 .config/nvim/init.vim
 {{- end }}
+
+# Sunshine display hotplug is specific to the streaming PC.
+{{ if ne .chezmoi.hostname "hyqaq-pc" }}
+.local/bin/sunshine-hotplug
+.config/systemd/user/sunshine-hotplug.service
+.config/systemd/user/graphical-session.target.wants/sunshine-hotplug.service
+{{ end }}

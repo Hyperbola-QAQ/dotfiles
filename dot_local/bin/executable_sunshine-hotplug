@@ -1,0 +1,76 @@
+#!/usr/bin/python3
+"""Refresh the PC's Sunshine KMS mapping without interrupting streams."""
+import asyncio
+import os
+from pathlib import Path
+import subprocess
+
+UNIT = "app-dev.lizardbyte.app.Sunshine.service"
+RUNTIME = Path(os.environ["XDG_RUNTIME_DIR"])
+PENDING = RUNTIME / "sunshine-hotplug.pending"
+EVENTS = {b"monitoradded", b"monitorremoved", b"monitoraddedv2", b"monitorremovedv2"}
+
+
+def refresh():
+    if not PENDING.exists():
+        return
+    if not any(p.read_text().strip() == "enabled"
+               for p in Path("/sys/class/drm").glob("card*-HDMI-A-1/enabled")):
+        print("Waiting for HDMI-A-1", flush=True)
+        return
+    # Sunshine binds these UDP ports for the lifetime of its streaming sessions.
+    # SERVER_BUSY can also mean a paused app, so it is not a disconnect signal.
+    ports = subprocess.check_output(
+        ["ss", "-Huan", "sport = :47998 or sport = :47999 or sport = :48000"])
+    if ports.strip():
+        print("Stream active, deferring refresh", flush=True)
+        return
+    subprocess.run(["systemctl", "--user", "try-restart", UNIT], check=True)
+    PENDING.unlink(missing_ok=True)
+    print("Sunshine display refresh handled", flush=True)
+
+
+async def watch(reader, journal=False):
+    while line := await reader.readline():
+        if journal:
+            if b"CLIENT DISCONNECTED" not in line or not PENDING.exists():
+                continue
+        elif line.partition(b">>")[0] in EVENTS:
+            PENDING.touch()
+        else:
+            continue
+        changed.set()
+    raise ConnectionError("Event source closed")
+
+
+async def debounce():
+    while True:
+        await changed.wait()
+        changed.clear()
+        try:
+            await asyncio.wait_for(changed.wait(), timeout=3)
+        except asyncio.TimeoutError:
+            refresh()
+
+
+async def main():
+    path = RUNTIME / "hypr" / os.environ["HYPRLAND_INSTANCE_SIGNATURE"] / ".socket2.sock"
+    reader, writer = await asyncio.open_unix_connection(str(path))
+    journal = await asyncio.create_subprocess_exec(
+        "journalctl", "--user", "--unit", UNIT, "--follow", "--lines=0", "--output=cat",
+        stdout=asyncio.subprocess.PIPE)
+    print("Watching Hyprland monitor events", flush=True)
+    if PENDING.exists():
+        changed.set()
+    try:
+        await asyncio.gather(watch(reader), watch(journal.stdout, True), debounce())
+    finally:
+        writer.close()
+        if journal.returncode is None:
+            journal.terminate()
+        await journal.wait()
+
+
+if __name__ == "__main__":
+    changed = asyncio.Event()
+    asyncio.run(main())
