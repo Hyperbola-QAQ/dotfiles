@@ -1,0 +1,73 @@
+#!/usr/bin/python3
+"""One ephemeral PipeWire source per authenticated laptop SSH stream."""
+import fcntl
+import os
+from pathlib import Path
+import select
+import signal
+import socket
+import subprocess as sp
+import sys
+import time
+
+NAME = "Moonlight_Mic"
+
+
+def pulse(*args):
+    return sp.check_output(["pactl", *args], text=True, timeout=3).strip()
+
+
+def exit_session(*_):
+    raise SystemExit
+
+
+def main():
+    peer, _, local, _ = os.environ["SSH_CONNECTION"].split()
+    if (socket.gethostname(), peer, local) != ("hyqaq-pc", "100.126.86.111", "100.126.86.110"):
+        sys.exit("Expected laptop SSH over Tailscale")
+    lock = (Path(os.environ["XDG_RUNTIME_DIR"]) / "moonlight-mic.lock").open("a")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    old = pulse("get-default-source")
+    if NAME in pulse("list", "short", "sources"):
+        sys.exit("Source already exists")
+    for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, exit_session)
+    props = ('{ media.class = "Audio/Source" node.name = "Moonlight_Mic" '
+             'node.description = "Moonlight Laptop Mic" node.virtual = true '
+             'node.always-process = true priority.session = 1 }')
+    cmd = ["pw-cat", "--playback", "--raw", "--target", "0", "--rate", "24000",
+           "--channels", "1", "--channel-map", "MONO", "--format", "s16",
+           "--latency", "20ms", "-P", props, "-"]
+    proc = sp.Popen(cmd, stdin=sp.PIPE, stdout=sp.DEVNULL, bufsize=0)
+    try:
+        for _ in range(30):
+            if proc.poll() is not None:
+                sys.exit("PipeWire source failed")
+            if NAME in pulse("list", "short", "sources"):
+                break
+            time.sleep(.1)
+        else:
+            sys.exit("Source not ready")
+        pulse("set-default-source", NAME)
+        print("READY", flush=True)
+        # Bound the lifetime even if wifi disappears without an SSH close.
+        while select.select([0], [], [], 5)[0]:
+            data = os.read(0, 960)
+            if not data or not select.select([], [proc.stdin], [], 3)[1]:
+                break
+            proc.stdin.write(data)
+    finally:
+        try:
+            if pulse("get-default-source") == NAME and old != NAME:
+                pulse("set-default-source", old)
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except sp.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+
+if __name__ == "__main__":
+    main()

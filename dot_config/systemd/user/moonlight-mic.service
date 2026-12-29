@@ -1,0 +1,16 @@
+[Unit]
+Description=Relay microphone to hyqaq-pc during Moonlight streaming
+ConditionHost=hyqaq-laptop
+PartOf=graphical-session.target
+After=graphical-session.target pipewire-pulse.service
+
+[Service]
+ExecStart=%h/.local/bin/moonlight-mic-send
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=10
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

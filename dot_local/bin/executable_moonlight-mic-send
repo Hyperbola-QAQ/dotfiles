@@ -1,0 +1,79 @@
+#!/usr/bin/python3
+"""Forward the default mic only while our Moonlight client streams from hyqaq-pc."""
+import json
+import os
+import select
+import signal
+import subprocess as sp
+import time
+
+
+def streaming():
+    # The Moonlight GUI can stay open between streams. Require its PC window
+    # and the same process's audio/video sockets bound to our Tailscale IP.
+    windows = json.loads(sp.check_output(["hyprctl", "clients", "-j"], timeout=2))
+    for w in windows:
+        if (w["class"], w["title"]) != ("com.moonlight_stream.Moonlight", "hyqaq-pc - Moonlight"):
+            continue
+        pid = w["pid"]
+        if os.path.realpath(f"/proc/{pid}/exe") != "/usr/bin/moonlight":
+            continue
+        sockets = sp.check_output(["ss", "-Huanp"], text=True, timeout=2)
+        if sum(f"pid={pid}," in row and "100.126.86.111:" in row
+               for row in sockets.splitlines()) >= 2:
+            return True
+    return False
+
+
+def stop(child):
+    if child is not None and child.poll() is None:
+        child.terminate()
+        try:
+            child.wait(timeout=2)
+        except sp.TimeoutExpired:
+            child.kill()
+            child.wait()
+
+
+def relay():
+    ssh = sp.Popen(["ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+                    "-oHostName=100.126.86.110", "-oHostKeyAlias=pc.hyperbola.cc",
+                    "-oConnectTimeout=4", "-oServerAliveInterval=3",
+                    "-oServerAliveCountMax=2", "-oClearAllForwardings=yes",
+                    "pc", "~/.local/bin/moonlight-mic-receive"],
+                   stdin=sp.PIPE, stdout=sp.PIPE)
+    mic = None
+    try:
+        if not select.select([ssh.stdout], [], [], 8)[0] or ssh.stdout.readline() != b"READY\n":
+            raise RuntimeError("PC microphone receiver unavailable")
+        if not streaming():
+            return
+        mic = sp.Popen(["parec", "--raw", "--device=@DEFAULT_SOURCE@", "--rate=24000",
+                        "--format=s16le", "--channels=1", "--latency-msec=20",
+                        "--client-name=Moonlight Mic", "--stream-name=Mic to hyqaq-pc"],
+                       stdout=ssh.stdin)
+        ssh.stdin.close()
+        print("Microphone on: hyqaq-pc", flush=True)
+        while ssh.poll() is None and mic.poll() is None and streaming():
+            time.sleep(1)
+    finally:
+        stop(mic)
+        ssh.stdin.close()
+        try:
+            ssh.wait(timeout=2)
+        except sp.TimeoutExpired:
+            stop(ssh)
+        print("Microphone off", flush=True)
+
+
+def shutdown(*_):
+    raise SystemExit
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, shutdown)
+    while True:
+        if streaming():
+            relay()
+            time.sleep(2)
+        time.sleep(1)

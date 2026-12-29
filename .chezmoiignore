@@ -52,3 +52,13 @@
 .config/systemd/user/sunshine-hotplug.service
 .config/systemd/user/graphical-session.target.wants/sunshine-hotplug.service
 {{ end }}
+
+# Moonlight microphone: only this laptop sends, only the PC receives.
+{{ if ne .chezmoi.hostname "hyqaq-laptop" }}
+.local/bin/moonlight-mic-send
+.config/systemd/user/moonlight-mic.service
+.config/systemd/user/graphical-session.target.wants/moonlight-mic.service
+{{ end }}
+{{ if ne .chezmoi.hostname "hyqaq-pc" }}
+.local/bin/moonlight-mic-receive
+{{ end }}
